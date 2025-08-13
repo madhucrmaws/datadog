@@ -8,9 +8,9 @@ import logging
 from abc import abstractmethod
 from io import BytesIO
 from time import time
+from xml.etree.ElementTree import iterparse
 
 from dateutil import parser
-from lxml import etree
 
 from datadog_checks.base.utils.db.sql import compute_sql_signature
 from datadog_checks.base.utils.db.utils import (
@@ -272,7 +272,7 @@ class XESessionBase(DBMAsyncJob):
     @tracked_method(agent_check_getter=agent_check_getter, track_result_length=True)
     def _process_events(self, xml_data):
         """
-        Parse and process ring buffer XML data in a single pass using lxml.etree.iterparse.
+        Parse and process ring buffer XML data in a single pass using iterparse.
         Filters events by timestamp and processes them directly.
 
         Returns:
@@ -290,9 +290,12 @@ class XESessionBase(DBMAsyncJob):
                 xml_stream = BytesIO(xml_data.encode('utf-16'))
 
             # Only parse 'end' events for <event> tags
-            context = etree.iterparse(xml_stream, events=('end',), tag='event')
+            context = iterparse(xml_stream, events=('end',))
 
             for _, elem in context:
+                if elem.tag != 'event':
+                    continue
+
                 try:
                     # Get basic timestamp for filtering
                     timestamp = elem.get('timestamp')
@@ -315,8 +318,8 @@ class XESessionBase(DBMAsyncJob):
 
                 # Free memory for processed elements
                 elem.clear()
-                while elem.getprevious() is not None:
-                    del elem.getparent()[0]
+                # while elem.getprevious() is not None:
+                #     del elem.getparent()[0]
 
                 # Stop if we've reached the maximum number of events
                 if len(processed_events) >= self.max_events:
